@@ -36,7 +36,7 @@ model GoogleAccount {
   accessToken          String?
   accessTokenExpiresAt DateTime?
 
-  scopes String // space-separated scope list granted
+  scopes String[] // OAuth scopes granted by the user
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
