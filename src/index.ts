@@ -24,6 +24,10 @@ app.get('/health', (_req, res) => {
 app.use(authRouter);
 app.use(rulesRouter);
 
+if (process.env.NODE_ENV !== 'production') {
+  import('./routes/debug.js').then((m) => app.use(m.default));
+}
+
 process.on('SIGTERM', async () => {
   await prisma.$disconnect();
   process.exit(0);

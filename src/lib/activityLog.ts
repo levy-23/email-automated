@@ -6,6 +6,8 @@ export const Actions = {
   RULE_UPDATED: 'rule_updated',
   RULE_DELETED: 'rule_deleted',
   RULE_TEST_RUN: 'rule_test_run',
+  RULE_APPLIED: 'rule_applied',
+  NO_RULE_MATCHED: 'no_rule_matched',
 } as const;
 
 export async function logActivity(
