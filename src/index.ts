@@ -1,10 +1,12 @@
+import 'dotenv/config';
 import express from 'express';
-import dotenv from 'dotenv';
-
-dotenv.config();
+import authRouter from './routes/auth.js';
+import { prisma } from './lib/prisma.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+app.use(express.json());
 
 app.get('/', (_req, res) => {
   res.json({
@@ -18,6 +20,13 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'healthy' });
 });
 
+app.use(authRouter);
+
+process.on('SIGTERM', async () => {
+  await prisma.$disconnect();
+  process.exit(0);
+});
+
 app.listen(PORT, () => {
-  console.log(`✓ email-automated server running on http://localhost:${PORT}`);
+  console.log(`Server running on http://localhost:${PORT}`);
 });

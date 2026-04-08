@@ -1,8 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -11,4 +6,75 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  googleSub String   @unique // Google's stable user ID (the "sub" claim)
+  name      String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  googleAccount GoogleAccount?
+  rules         Rule[]
+  activityLogs  ActivityLog[]
+
+  @@index([email])
+}
+
+model GoogleAccount {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Encrypted refresh token (AES-256-GCM, set up in Step 2.4)
+  refreshTokenEncrypted String
+
+  // Access token cache — short-lived, refreshed via refresh token
+  accessToken          String?
+  accessTokenExpiresAt DateTime?
+
+  scopes String // space-separated scope list granted
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Rule {
+  id       String  @id @default(cuid())
+  userId   String
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name     String
+  enabled  Boolean @default(true)
+  priority Int     @default(0) // lower = higher priority
+
+  // Match criteria (we'll flesh out the full schema in Phase 3)
+  // Stored as JSON for flexibility while we iterate
+  matchCriteria Json
+
+  // Action: which label to apply
+  labelName String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([userId, enabled])
+}
+
+model ActivityLog {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // What happened — e.g. "rule_applied", "rule_failed", "auth_token_refreshed"
+  action String
+  // Optional structured details
+  details Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
