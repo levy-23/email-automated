@@ -28,8 +28,8 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 
 1. **Project Setup & Foundations** ✅ DONE
 2. **Backend Core (Auth + Storage)** ✅ DONE
-3. **Rule Engine** ← NEXT
-4. Gmail API Integration
+3. **Rule Engine** ✅ DONE
+4. Gmail API Integration ← NEXT
 5. Push Notifications (Pub/Sub + Watch)
 6. Auto-Reply / Sending (optional, gated)
 7. Gmail Add-on UI (Configuration)
@@ -59,10 +59,6 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 - `prisma/schema.prisma` — User, GoogleAccount, Rule (matchCriteria as `Json`), ActivityLog.
 - `prisma/migrations/20260408014515_init/` — initial migration.
 
-### ⚠️ Schema/migration drift to fix early in Phase 3
-
-`GoogleAccount.scopes` is declared in `prisma/schema.prisma` as `String` but the migration created the column as `TEXT[]` (Postgres array). The migration is the source of truth and the OAuth callback code already passes the array. **Update `prisma/schema.prisma` to `scopes String[]` and run `pnpm prisma:generate`** (no migration needed since the DB already matches). Do this as the very first thing in Phase 3 before adding new columns.
-
 ### Google Cloud setup (already done)
 
 - Project created with dedicated Gmail account as owner
@@ -91,7 +87,9 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
   "prisma:migrate": "prisma migrate dev",
   "prisma:generate": "prisma generate",
   "db:reset": "prisma migrate reset",
-  "test:crypto": "tsx src/scripts/test-crypto.ts"
+  "test:crypto": "tsx src/scripts/test-crypto.ts",
+  "test": "vitest run",
+  "test:watch": "vitest"
 }
 ```
 
@@ -104,72 +102,38 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 - **GoogleAccount split from User** — leaves room for multi-account or multi-provider later
 - **Refresh token only re-encrypted when Google returns one** — prevents wiping the stored token on subsequent OAuth round-trips that omit it
 
-## Phase 3 — Rule Engine (next up)
+## Phase 3 — Rule Engine (completed)
 
-Goal: given an email, decide which label to apply. Pure logic + data, no Gmail API calls yet (Phase 4).
+- 3.0 Schema drift fix — `scopes` was already `String[]`, removed deprecated `url` from `datasource` in schema.prisma (Prisma 7 reads it from `prisma.config.ts`) ✅
+- 3.1 + 3.2 Rule types + Zod validation (`src/lib/ruleSchema.ts`) ✅
+- 3.3 EmailMessage interface (`src/lib/email.ts`) + pure evaluator (`src/lib/evaluator.ts`) ✅
+- 3.4 Rule selector — first-match-wins (`selectMatchingRule` in `src/lib/evaluator.ts`) ✅
+- 3.5 CRUD endpoints (`src/routes/rules.ts`) — GET/POST/PATCH/DELETE + POST test dry-run ✅
+- 3.6 Vitest tests — 48 tests covering schema validation, evaluator, and selector ✅
+- 3.7 Activity logging helper (`src/lib/activityLog.ts`) ✅
 
-### Detailed steps
+### Files added/modified in Phase 3
 
-**3.0 Fix the schema/migration drift** noted above (`scopes String[]`).
+- `src/lib/ruleSchema.ts` — Zod schemas for conditions (from/to/subject/body/hasAttachment/header), condition groups (one nesting level), and `MatchCriteria`. Regex safety: max 200 chars, catastrophic pattern rejection. Exports `parseMatchCriteria`, `isConditionGroup`, `MatchCriteriaSchema`.
+- `src/lib/email.ts` — Provider-agnostic `EmailMessage` interface: `{ id, from, to: string[], subject, bodyText, headers: Record<string,string>, hasAttachment }`.
+- `src/lib/evaluator.ts` — Pure `evaluateRule(criteria, message)`, per-condition predicates (all case-insensitive), `extractDomain` helper, `selectMatchingRule(rules, message)` with try/catch for invalid criteria.
+- `src/lib/activityLog.ts` — `logActivity(userId, action, details?)` + action constants.
+- `src/routes/rules.ts` — `GET /rules`, `POST /rules`, `PATCH /rules/:id`, `DELETE /rules/:id`, `POST /rules/:id/test`. All `requireAuth`-protected, all scoped by `userId`. Request bodies validated with Zod.
+- `src/index.ts` — Added `rulesRouter` mount.
+- `vitest.config.ts` — Vitest configuration.
+- `src/lib/__tests__/ruleSchema.test.ts` — Schema validation tests (11 tests).
+- `src/lib/__tests__/evaluator.test.ts` — Evaluator tests covering all condition types, combinators, nesting (32 tests).
+- `src/lib/__tests__/ruleSelector.test.ts` — Selector tests: priority, tie-breaking, disabled rules, invalid criteria (5 tests).
+- `prisma/schema.prisma` — Removed deprecated `url` from `datasource` block.
+- `package.json` — Added `zod`, `vitest`, `test`/`test:watch` scripts.
 
-**3.1 Define rule schema as TypeScript types first.** Discriminated union of conditions:
-- `from` — exact / contains / domain
-- `to` — exact / contains
-- `subject` — contains / equals / regex / startsWith
-- `body` — contains / regex
-- `hasAttachment` — boolean
-- `header` — arbitrary header name + match (escape hatch)
+### Key decisions made in Phase 3
 
-Top-level combinator: `all` (AND) or `any` (OR) over N conditions. One level of nesting allowed (a top-level `any` can contain `all` groups). Keep flat for v1 sanity.
-
-Action in v1: a single `labelName`. Multi-label, archive, mark-read, forward come later.
-
-**3.2 Validate with Zod.** Install `zod`, define `RuleSchema`, derive TS types via `z.infer`. The DB column stays `Json` but every write goes through `RuleSchema.parse()` and every read re-validates. Bad rules return 400 with the Zod error formatted.
-
-**3.3 Build the evaluator.** Pure function `evaluateRule(rule, message): boolean` over an internal `EmailMessage` interface defined in `src/lib/email.ts` (NOT Gmail's raw shape — isolation matters for the eventual Outlook port). One predicate per condition type. Stateless, synchronous, no I/O.
-
-`EmailMessage` shape: `{ id, from, to, subject, bodyText, headers, hasAttachment }`.
-
-**3.4 Build the rule selector.** `selectMatchingRule(rules, message): Rule | null`. **Strategy: first-match-wins** (sorted by `priority` ascending, then `createdAt`). Predictable, easy to debug, matches user expectations from existing email filters.
-
-**3.5 CRUD endpoints** in `src/routes/rules.ts`, all `requireAuth`-protected, all scoped to `req.user.sub`:
-- `GET /rules` — list current user's rules
-- `POST /rules` — create (Zod-validated)
-- `PATCH /rules/:id` — partial update
-- `DELETE /rules/:id` — delete
-- `POST /rules/:id/test` — dry-run with a sample message in the body, returns whether it matches
-
-**Critical:** every query uses `WHERE id = ? AND userId = ?` to prevent IDOR. Never trust the path param alone.
-
-**3.6 Tests with Vitest.** Install `vitest`, set up `pnpm test`, write unit tests for the evaluator covering every condition type, both combinators, and edge cases (empty rules, missing fields, regex special chars, case sensitivity, attachment flag).
-
-**3.7 Activity logging helper.** `src/lib/activityLog.ts` exporting `logActivity(userId, action, details)`. Used by route handlers (NOT the evaluator — keep that pure). Used now for create/update/delete and dry-run; will get heavy use in Phase 5+.
-
-**3.8 Manual smoke test.** Use curl/REST client:
-1. Auth flow → grab JWT
-2. `POST /rules` to create 2-3 rules
-3. `POST /rules/:id/test` with fake messages
-4. Verify matches and `ActivityLog` rows in Prisma Studio
-
-### Decisions locked for Phase 3
-
-- **First-match-wins** rule selection (one matching rule applies, then stop)
-- **Vitest** for unit tests, set up in this phase (not deferred to Phase 8)
-- **Regex allowed** in `subject`/`body` conditions, but: max pattern length 200 chars, max input length capped before evaluation, reject obviously catastrophic patterns at parse time where feasible
-- **Internal `EmailMessage` shape** decoupled from any provider — Gmail adapter comes in Phase 4
-
-### New dependencies for Phase 3
-
-- `zod` (runtime)
-- `vitest` (dev)
-
-### Things to keep in mind during Phase 3
-
-- The evaluator must be pure and synchronous — no DB calls, no I/O. Anything that needs I/O lives in the route handler or the selector.
-- Don't import Gmail-specific types into the evaluator. Phase 4 will write the Gmail→`EmailMessage` adapter.
-- All rule routes scope by `userId` in the WHERE clause to prevent IDOR.
-- Re-validate JSON on read, not just write — cheap insurance against schema drift.
-- Stay in Testing mode in the OAuth consent screen.
+- **First-match-wins** rule selection (sorted by priority asc, then createdAt asc)
+- **Regex safety**: max 200 chars, catastrophic pattern detection via `/\(.+[+*]\)[+*]/`, try/catch around `new RegExp()` in evaluator
+- **Re-validate on read**: `selectMatchingRule` parses criteria through Zod on each read; invalid rules are skipped with a warning
+- **All string matching is case-insensitive**
+- **`z.union` over `z.discriminatedUnion`** for `ConditionSchema` — Zod v4 doesn't allow duplicate discriminator values across union members
 
 ## Things to keep in mind generally
 

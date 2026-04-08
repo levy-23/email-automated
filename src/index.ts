@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import authRouter from './routes/auth.js';
+import rulesRouter from './routes/rules.js';
 import { prisma } from './lib/prisma.js';
 
 const app = express();
@@ -21,6 +22,7 @@ app.get('/health', (_req, res) => {
 });
 
 app.use(authRouter);
+app.use(rulesRouter);
 
 process.on('SIGTERM', async () => {
   await prisma.$disconnect();
