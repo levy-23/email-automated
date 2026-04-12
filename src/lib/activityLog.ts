@@ -8,6 +8,8 @@ export const Actions = {
   RULE_TEST_RUN: 'rule_test_run',
   RULE_APPLIED: 'rule_applied',
   NO_RULE_MATCHED: 'no_rule_matched',
+  AUTO_REPLY_SENT: 'auto_reply_sent',
+  AUTO_REPLY_SKIPPED: 'auto_reply_skipped',
 } as const;
 
 export async function logActivity(

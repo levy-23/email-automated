@@ -20,6 +20,7 @@ model User {
   rules             Rule[]
   activityLogs      ActivityLog[]
   processedMessages ProcessedMessage[]
+  sentReplies       SentReply[]
 
   @@index([email])
 }
@@ -58,8 +59,12 @@ model Rule {
   // Stored as JSON for flexibility while we iterate
   matchCriteria Json
 
-  // Action: which label to apply
-  labelName String
+  // Action: which label to apply (optional — rules can be reply-only)
+  labelName String?
+
+  // Auto-reply action (Phase 6)
+  autoReplyEnabled Boolean @default(false)
+  autoReplyBody    String? // Template text; null when disabled
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -81,6 +86,19 @@ model ActivityLog {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+model SentReply {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ruleId    String
+  threadId  String
+  messageId String   // Gmail message ID of the sent reply
+  sentAt    DateTime @default(now())
+
+  @@unique([userId, ruleId, threadId])
+  @@index([userId])
 }
 
 model ProcessedMessage {

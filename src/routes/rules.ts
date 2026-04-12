@@ -10,24 +10,38 @@ const router = Router();
 
 // --- Request body schemas ---
 
-const CreateRuleBody = z.object({
-  name: z.string().min(1).max(100),
-  matchCriteria: MatchCriteriaSchema,
-  labelName: z.string().min(1).max(100),
-  enabled: z.boolean().optional().default(true),
-  priority: z.number().int().min(0).optional().default(0),
-});
+const CreateRuleBody = z
+  .object({
+    name: z.string().min(1).max(100),
+    matchCriteria: MatchCriteriaSchema,
+    labelName: z.string().min(1).max(100).optional(),
+    enabled: z.boolean().optional().default(true),
+    priority: z.number().int().min(0).optional().default(0),
+    autoReplyEnabled: z.boolean().optional().default(false),
+    autoReplyBody: z.string().min(1).max(5000).optional(),
+  })
+  .refine((data) => data.labelName || data.autoReplyEnabled, {
+    message: 'Rule must have at least one action: labelName or autoReplyEnabled',
+  })
+  .refine((data) => !data.autoReplyEnabled || data.autoReplyBody, {
+    message: 'autoReplyBody is required when autoReplyEnabled is true',
+  });
 
 const UpdateRuleBody = z
   .object({
     name: z.string().min(1).max(100).optional(),
     matchCriteria: MatchCriteriaSchema.optional(),
-    labelName: z.string().min(1).max(100).optional(),
+    labelName: z.string().min(1).max(100).nullable().optional(),
     enabled: z.boolean().optional(),
     priority: z.number().int().min(0).optional(),
+    autoReplyEnabled: z.boolean().optional(),
+    autoReplyBody: z.string().min(1).max(5000).nullable().optional(),
   })
   .refine((obj) => Object.keys(obj).length > 0, {
     message: 'At least one field must be provided',
+  })
+  .refine((data) => !data.autoReplyEnabled || data.autoReplyBody, {
+    message: 'autoReplyBody is required when autoReplyEnabled is true',
   });
 
 const TestMessageBody = z.object({
@@ -62,11 +76,11 @@ router.post('/rules', requireAuth, async (req, res) => {
     return;
   }
 
-  const { name, matchCriteria, labelName, enabled, priority } = result.data;
+  const { name, matchCriteria, labelName, enabled, priority, autoReplyEnabled, autoReplyBody } = result.data;
   const userId = req.user!.sub;
 
   const rule = await prisma.rule.create({
-    data: { userId, name, matchCriteria, labelName, enabled, priority },
+    data: { userId, name, matchCriteria, labelName, enabled, priority, autoReplyEnabled, autoReplyBody },
   });
 
   await logActivity(userId, Actions.RULE_CREATED, { ruleId: rule.id, name });
@@ -159,7 +173,15 @@ router.post('/rules/:id/test', requireAuth, async (req, res) => {
     ruleId: existing.id,
     matched,
   });
-  res.json({ matched, rule: { id: existing.id, name: existing.name, labelName: existing.labelName } });
+  res.json({
+    matched,
+    rule: {
+      id: existing.id,
+      name: existing.name,
+      labelName: existing.labelName,
+      autoReplyEnabled: existing.autoReplyEnabled,
+    },
+  });
 });
 
 export default router;

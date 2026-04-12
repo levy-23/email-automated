@@ -1,8 +1,11 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { getGmailClient } from '../lib/gmail.js';
 import { processMessage } from '../lib/processMessage.js';
 import { startWatch, stopWatch } from '../lib/gmailWatch.js';
+import { sendReply } from '../lib/gmailSend.js';
+import { gmailMessageToEmailMessage } from '../lib/gmailAdapter.js';
 
 const router = Router();
 
@@ -82,6 +85,61 @@ router.post('/debug/renew-watches', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('renew-watches error:', err);
     res.status(500).json({ error: 'Failed to renew watch' });
+  }
+});
+
+const SendTestReplyBody = z.object({
+  gmailMessageId: z.string().min(1),
+  replyBody: z.string().min(1),
+});
+
+router.post('/debug/send-test-reply', requireAuth, async (req, res) => {
+  const parsed = SendTestReplyBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Validation failed', issues: parsed.error.issues });
+    return;
+  }
+
+  try {
+    const userId = req.user!.sub;
+    const { gmail } = await getGmailClient(userId);
+
+    const gmailMsg = await gmail.users.messages.get({
+      userId: 'me',
+      id: parsed.data.gmailMessageId,
+      format: 'full',
+    });
+
+    const emailMessage = gmailMessageToEmailMessage(gmailMsg.data);
+    const threadId = gmailMsg.data.threadId!;
+    const messageId = emailMessage.headers['message-id'] ?? '';
+    const references = ((emailMessage.headers['references'] ?? '') + ' ' + messageId).trim();
+
+    // Extract sender email for the To field
+    const toMatch = emailMessage.from.match(/<([^>]+)>/);
+    const to = toMatch ? toMatch[1] : emailMessage.from.trim();
+
+    const { email: fromEmail } = await (await import('../lib/prisma.js')).prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+
+    const sentId = await sendReply(
+      gmail,
+      {
+        to,
+        subject: emailMessage.subject,
+        bodyText: parsed.data.replyBody,
+        inReplyTo: messageId,
+        references,
+        threadId,
+      },
+      fromEmail,
+    );
+
+    res.json({ status: 'sent', sentMessageId: sentId, threadId });
+  } catch (err) {
+    console.error('send-test-reply error:', err);
+    res.status(500).json({ error: 'Failed to send test reply' });
   }
 });
 

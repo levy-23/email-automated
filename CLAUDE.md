@@ -33,8 +33,8 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 3. **Rule Engine** ✅ DONE
 4. **Gmail API Integration** ✅ DONE
 5. **Push Notifications (Pub/Sub + Watch)** ✅ DONE
-6. Auto-Reply / Sending (optional, gated) ← NEXT
-7. Gmail Add-on UI (Configuration)
+6. **Auto-Reply / Sending** ✅ DONE
+7. Gmail Add-on UI (Configuration) ← NEXT
 8. Hardening (logging, monitoring, audit, privacy policy)
 9. Deployment (Cloud Run + managed Postgres)
 10. Verification & Publishing (OAuth verification, CASA assessment, Marketplace listing)
@@ -160,6 +160,35 @@ Implemented: Google Cloud Pub/Sub push notifications for real-time Gmail process
 - Push subscription: `gmail-push-sub` → `https://<ngrok-url>/webhooks/gmail`
 - Publisher: `gmail-api-push@system.gserviceaccount.com` granted `roles/pubsub.publisher`
 - Local dev tunnel: ngrok (`*.ngrok-free.dev`)
+
+## Phase 6 — Auto-Reply / Sending ✅ DONE
+
+Implemented: optional auto-reply action on rules. When a rule matches, it can send a templated reply to the sender (in addition to or instead of labeling). Three-layer reply loop prevention: own-email check, noreply/automated address detection, per-rule-per-thread dedup via `SentReply` table. Simple template interpolation with `{{senderName}}`, `{{senderEmail}}`, `{{subject}}`. 97 tests (87 existing + 10 new) all passing. TypeScript compiles clean.
+
+### Key files added/modified in Phase 6
+- `src/lib/gmailSend.ts` — `buildReplyRaw(options, fromEmail)`, `sendReply(gmail, options, fromEmail)`, `interpolateTemplate(template, variables)`
+- `src/lib/replyGuard.ts` — `shouldSendReply(userId, ruleId, emailMessage, threadId)`, `extractEmailAddress(from)`, `extractSenderName(from)`
+- `src/lib/processMessage.ts` — extended with auto-reply branch after label application
+- `src/lib/activityLog.ts` — added `AUTO_REPLY_SENT`, `AUTO_REPLY_SKIPPED` actions
+- `src/routes/rules.ts` — `labelName` now optional, added `autoReplyEnabled` and `autoReplyBody` fields with cross-field validation
+- `src/routes/debug.ts` — added `POST /debug/send-test-reply`
+- `prisma/schema.prisma` — `autoReplyEnabled`, `autoReplyBody` on Rule; `labelName` now optional; new `SentReply` model
+- `src/lib/__tests__/replyGuard.test.ts` — 15 tests for guard logic and address parsing
+- `src/lib/__tests__/gmailSend.test.ts` — 10 tests for RFC 2822 building and template interpolation
+
+### Database schema changes in Phase 6
+- `Rule` — added `autoReplyEnabled` (Boolean, default false), `autoReplyBody` (String?), `labelName` changed from `String` to `String?`
+- `SentReply` — new model: `id`, `userId`, `ruleId`, `threadId`, `messageId`, `sentAt`. Unique on `(userId, ruleId, threadId)`. Cascades on User delete.
+
+### Decisions locked in Phase 6
+- **Auto-reply fields on Rule, not a separate model** — simpler for solo dev, no joins needed
+- **Explicit `autoReplyEnabled` boolean** — user can draft a template without activating it
+- **`SentReply` table with `@@unique([userId, ruleId, threadId])`** — one reply per rule per thread prevents loops
+- **Three-layer reply guard** — own-email check, noreply/automated patterns (incl. mailing list headers), per-thread dedup
+- **`labelName` now optional** — rules can be reply-only, label-only, or both; Zod enforces at least one action
+- **Template interpolation is `{{variable}}` only** — no code execution, text/plain only
+- **No OAuth scope change needed** — `gmail.modify` already includes send permission
+- **RFC 2822 replies use `In-Reply-To` + `References` + `threadId`** — proper Gmail threading
 
 ## Things to keep in mind generally
 
