@@ -4,6 +4,8 @@ import { prisma } from '../lib/prisma.js';
 import { encrypt } from '../lib/crypto.js';
 import { signToken } from '../lib/jwt.js';
 import { requireAuth } from '../middleware/auth.js';
+import { getGmailClient } from '../lib/gmail.js';
+import { startWatch } from '../lib/gmailWatch.js';
 
 const router = Router();
 
@@ -98,6 +100,17 @@ router.get('/auth/google/callback', async (req, res) => {
         }),
       },
     });
+
+    // Auto-start Gmail push notification watch
+    try {
+      const { gmail } = await getGmailClient(user.id);
+      const topicName = process.env.PUBSUB_TOPIC!;
+      await startWatch(gmail, user.id, topicName);
+      console.log(`Watch started for user ${user.email}`);
+    } catch (err) {
+      console.error(`Failed to start watch for user ${user.email}:`, err);
+      // Non-fatal — user can manually start via debug endpoint
+    }
 
     const token = signToken({ sub: user.id, email: user.email });
 

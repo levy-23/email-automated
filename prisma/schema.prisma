@@ -16,9 +16,10 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  googleAccount GoogleAccount?
-  rules         Rule[]
-  activityLogs  ActivityLog[]
+  googleAccount     GoogleAccount?
+  rules             Rule[]
+  activityLogs      ActivityLog[]
+  processedMessages ProcessedMessage[]
 
   @@index([email])
 }
@@ -36,6 +37,10 @@ model GoogleAccount {
   accessTokenExpiresAt DateTime?
 
   scopes String[] // OAuth scopes granted by the user
+
+  // Pub/Sub watch state (Phase 5)
+  historyId       String?   // Last known Gmail history ID
+  watchExpiration DateTime? // When the current watch expires
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -76,4 +81,15 @@ model ActivityLog {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+model ProcessedMessage {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gmailMessageId String
+  processedAt    DateTime @default(now())
+
+  @@unique([userId, gmailMessageId])
+  @@index([userId])
 }

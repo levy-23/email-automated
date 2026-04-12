@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { getGmailClient } from '../lib/gmail.js';
 import { processMessage } from '../lib/processMessage.js';
+import { startWatch, stopWatch } from '../lib/gmailWatch.js';
 
 const router = Router();
 
@@ -43,6 +44,44 @@ router.post('/debug/process-latest', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('process-latest error:', err);
     res.status(500).json({ error: 'Failed to process latest message' });
+  }
+});
+
+router.post('/debug/start-watch', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user!.sub;
+    const { gmail } = await getGmailClient(userId);
+    const topicName = process.env.PUBSUB_TOPIC!;
+    const result = await startWatch(gmail, userId, topicName);
+    res.json({ status: 'watching', ...result });
+  } catch (err) {
+    console.error('start-watch error:', err);
+    res.status(500).json({ error: 'Failed to start watch' });
+  }
+});
+
+router.post('/debug/stop-watch', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user!.sub;
+    const { gmail } = await getGmailClient(userId);
+    await stopWatch(gmail, userId);
+    res.json({ status: 'stopped' });
+  } catch (err) {
+    console.error('stop-watch error:', err);
+    res.status(500).json({ error: 'Failed to stop watch' });
+  }
+});
+
+router.post('/debug/renew-watches', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user!.sub;
+    const { gmail } = await getGmailClient(userId);
+    const topicName = process.env.PUBSUB_TOPIC!;
+    const result = await startWatch(gmail, userId, topicName);
+    res.json({ status: 'renewed', ...result });
+  } catch (err) {
+    console.error('renew-watches error:', err);
+    res.status(500).json({ error: 'Failed to renew watch' });
   }
 });
 

@@ -32,8 +32,8 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 2. **Backend Core (Auth + Storage)** ✅ DONE
 3. **Rule Engine** ✅ DONE
 4. **Gmail API Integration** ✅ DONE
-5. **Push Notifications (Pub/Sub + Watch)** ← NEXT
-6. Auto-Reply / Sending (optional, gated)
+5. **Push Notifications (Pub/Sub + Watch)** ✅ DONE
+6. Auto-Reply / Sending (optional, gated) ← NEXT
 7. Gmail Add-on UI (Configuration)
 8. Hardening (logging, monitoring, audit, privacy policy)
 9. Deployment (Cloud Run + managed Postgres)
@@ -68,9 +68,10 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 
 ### Database schema
 - `User` — id, email, googleSub (unique), name, avatarUrl, timestamps
-- `GoogleAccount` — 1:1 with User. refreshTokenEncrypted, accessToken, accessTokenExpiresAt, scopes (String[]), timestamps
+- `GoogleAccount` — 1:1 with User. refreshTokenEncrypted, accessToken, accessTokenExpiresAt, scopes (String[]), historyId (String?), watchExpiration (DateTime?), timestamps
 - `Rule` — userId, name, enabled, priority (Int, lower = higher priority), matchCriteria (Json), labelName, timestamps. Indexes on userId and (userId, enabled).
 - `ActivityLog` — userId, action, details (Json?), createdAt. Index on (userId, createdAt).
+- `ProcessedMessage` — userId, gmailMessageId, processedAt. Unique on (userId, gmailMessageId). Index on userId.
 - All FK relations cascade on User delete.
 
 ### Google Cloud setup
@@ -122,81 +123,43 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 - **Token refresh persisted via `tokens` event** — never throws; logs errors and continues so requests aren't crashed
 - **Label names in rules, IDs resolved at apply time** — `findOrCreateLabel` with optional per-request cache
 - **Debug endpoints are HTTP routes, not CLI scripts** — reuses JWT auth flow, gated to non-production
+- **History-based processing** — Pub/Sub notification triggers `history.list` to find new messages since last checkpoint
+- **`ProcessedMessage` table for idempotency** — Pub/Sub at-least-once delivery requires dedup; unique constraint on (userId, gmailMessageId)
+- **Webhook always returns 200** — even on errors, to prevent Pub/Sub infinite redelivery
+- **Opportunistic watch renewal** — checked during webhook processing; also available via debug endpoint
 
 ## Phase 4 — Gmail API Integration ✅ DONE
 
 Implemented: per-user Gmail client factory with auto-token-refresh, Gmail→EmailMessage adapter (part tree walker, base64url decode, HTML fallback), label management (find-or-create + apply), message processing orchestrator, debug endpoints for manual testing. 60 tests (48 existing + 12 new adapter tests) all passing. Smoke-tested end-to-end: sent email → `POST /debug/process-latest` → rule matched → label applied in Gmail.
 
-## Phase 5 — Push Notifications (Pub/Sub + Watch) (next up)
+## Phase 5 — Push Notifications (Pub/Sub + Watch) ✅ DONE
 
-**Goal:** by the end of this phase, the backend automatically processes incoming Gmail messages in real time. Google Cloud Pub/Sub delivers push notifications when new mail arrives; the backend receives them, extracts the message, and runs it through the existing `processMessage` pipeline from Phase 4.
+Implemented: Google Cloud Pub/Sub push notifications for real-time Gmail processing. Pub/Sub topic (`gmail-push`) and push subscription deliver notifications to `POST /webhooks/gmail` via ngrok tunnel (local dev). Webhook decodes Pub/Sub messages, fetches new messages via `history.list`, runs them through the Phase 4 `processMessage` pipeline. Idempotency via `ProcessedMessage` table (unique on userId+gmailMessageId). Watch auto-starts on OAuth callback, with opportunistic renewal in the webhook when expiration is within 1 day. Debug endpoints for manual start/stop/renew. 69 tests (60 existing + 9 new) all passing. Smoke-tested end-to-end: email sent → Pub/Sub notification → webhook → rule matched → label applied automatically.
 
-### Detailed steps
+### Key files added/modified in Phase 5
+- `src/lib/gmailWatch.ts` — `startWatch(gmail, userId, topicName)`, `stopWatch(gmail, userId)`, `watchNeedsRenewal(expiration)`
+- `src/lib/gmailHistory.ts` — `decodePubSubMessage(data)`, `getNewMessageIds(gmail, startHistoryId)` with pagination
+- `src/routes/webhooks.ts` — `POST /webhooks/gmail` (Pub/Sub push endpoint, no JWT auth, dedup, opportunistic watch renewal)
+- `src/routes/debug.ts` — added `POST /debug/start-watch`, `/debug/stop-watch`, `/debug/renew-watches`
+- `src/routes/auth.ts` — auto `startWatch` after OAuth callback
+- `prisma/schema.prisma` — `historyId`, `watchExpiration` on `GoogleAccount`; new `ProcessedMessage` model
+- `src/lib/__tests__/gmailHistory.test.ts` — 4 tests for Pub/Sub message decoding
+- `src/lib/__tests__/gmailWatch.test.ts` — 5 tests for watch renewal logic
 
-**5.1 Google Cloud Pub/Sub setup**
-- Create a Pub/Sub topic (e.g. `projects/{project-id}/topics/gmail-push`) in the Google Cloud project
-- Create a push subscription pointing to the backend's webhook URL (e.g. `https://{host}/webhooks/gmail`)
-- Grant the Gmail API service account (`gmail-api-push@system.gserviceaccount.com`) publish permissions on the topic
-- For local dev, use a tunnel (ngrok or similar) to expose localhost
+### Decisions locked in Phase 5
+- **History-based processing, not per-message** — Pub/Sub only tells us "something changed"; `history.list` finds exactly which messages were added
+- **INBOX label filter on watch** — only notified about inbox messages
+- **Pub/Sub push (not pull)** — push subscription calls webhook; no polling loop
+- **Webhook has no JWT auth** — Pub/Sub can't send Bearer tokens; verified by email→user lookup
+- **Quick webhook response** — return 200 always (even on error) to prevent infinite Pub/Sub redelivery
+- **`ProcessedMessage` table for deduplication** — handles Pub/Sub at-least-once delivery
+- **Opportunistic watch renewal** — renew in webhook if within 1 day of expiry, plus manual debug endpoints
 
-**5.2 Watch management** — `src/lib/gmailWatch.ts`:
-- `startWatch(gmail, topicName)` — calls `gmail.users.watch({ userId: 'me', requestBody: { topicName, labelIds: ['INBOX'] } })`. Returns `{ historyId, expiration }`.
-- `stopWatch(gmail)` — calls `gmail.users.stop({ userId: 'me' })`.
-- Store `historyId` and `watchExpiration` on `GoogleAccount` (new columns via migration).
-- Watches expire every 7 days — need a renewal mechanism (cron job or on-demand check).
-
-**5.3 Prisma schema migration** — add to `GoogleAccount`:
-- `historyId` (String?) — last known Gmail history ID
-- `watchExpiration` (DateTime?) — when the current watch expires
-
-**5.4 Webhook endpoint** — `src/routes/webhooks.ts`:
-- `POST /webhooks/gmail` — receives Pub/Sub push messages
-- Pub/Sub message body: `{ message: { data: base64(JSON), messageId, publishTime }, subscription }`
-- Decode `data` → `{ emailAddress, historyId }`
-- Look up user by email address
-- Use `gmail.users.history.list({ userId: 'me', startHistoryId, historyTypes: ['messageAdded'] })` to get new message IDs since last known historyId
-- For each new message: call `processMessage(userId, messageId)`
-- Update stored `historyId` to the latest
-- Return 200 to Pub/Sub (must respond quickly to avoid redelivery)
-
-**5.5 Idempotency & deduplication**
-- Pub/Sub delivers at-least-once — may send duplicates
-- Track processed message IDs (simple approach: check if label already applied, or add a `ProcessedMessage` table/set)
-- Ensure `processMessage` is safe to call multiple times for the same message
-
-**5.6 Watch renewal**
-- Option A: `POST /debug/renew-watches` endpoint (manual, for dev)
-- Option B: Check watch expiration before processing and renew if within 1 day of expiry
-- Option C: Cron job (more relevant in Phase 9 deployment)
-- For now, implement Option A + B (opportunistic renewal)
-
-**5.7 Wire up watch on auth** — after successful OAuth callback, automatically call `startWatch` for the user so they're immediately subscribed to push notifications.
-
-**5.8 Tests**
-- Unit tests for history parsing and Pub/Sub message decoding
-- Manual smoke test: set up ngrok tunnel → authenticate → send email → verify label applied automatically
-
-### Decisions to lock for Phase 5
-
-- **History-based processing, not per-message** — Pub/Sub only tells us "something changed"; we use `history.list` to find exactly which messages were added since our last checkpoint
-- **INBOX label filter on watch** — only get notified about inbox messages, not sent/draft/trash changes
-- **Pub/Sub push (not pull)** — push subscription calls our webhook; no polling loop needed
-- **Webhook has no JWT auth** — Pub/Sub can't send Bearer tokens; verify by checking the Pub/Sub message structure and that the email maps to a known user
-- **Quick webhook response** — return 200 immediately; do processing synchronously but keep it fast (Phase 4's pipeline is already quick). If it becomes slow, consider background job queue later.
-
-### New dependencies for Phase 5
-
-- None expected — `googleapis` already includes Pub/Sub and History APIs
-
-### Things to keep in mind during Phase 5
-
-- Pub/Sub redelivers if the webhook doesn't respond with 2xx within the ack deadline (default 10s) — keep processing fast
-- `history.list` can return an empty history if the historyId is current — handle gracefully
-- `historyId` is opaque and monotonically increasing — always store the latest one returned
-- A single Pub/Sub notification may correspond to multiple new messages (batch arrival)
-- Watch must be re-established every 7 days — don't let it silently lapse
-- For local development, ngrok or similar tunnel is required for Pub/Sub to reach localhost
-- The Gmail API service account for Pub/Sub is `gmail-api-push@system.gserviceaccount.com` — this is a Google-managed account, not ours
+### Google Cloud setup (Phase 5)
+- Pub/Sub topic: `projects/email-automated-62/topics/gmail-push`
+- Push subscription: `gmail-push-sub` → `https://<ngrok-url>/webhooks/gmail`
+- Publisher: `gmail-api-push@system.gserviceaccount.com` granted `roles/pubsub.publisher`
+- Local dev tunnel: ngrok (`*.ngrok-free.dev`)
 
 ## Things to keep in mind generally
 
