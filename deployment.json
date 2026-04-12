@@ -1,0 +1,28 @@
+{
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/gmail.addons.execute",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email"
+  ],
+  "addOns": {
+    "common": {
+      "name": "Email Automated",
+      "logoUrl": "https://freepngimg.com/download/icon/gmail/64774-computer-gmail-email-icons-png-image-high-quality.png",
+      "homepageTrigger": {
+        "runFunction": "https://wish-moonstone-busboy.ngrok-free.dev/addon/homepage"
+      }
+    },
+    "gmail": {
+      "homepageTrigger": {
+        "runFunction": "https://wish-moonstone-busboy.ngrok-free.dev/addon/homepage"
+      },
+      "contextualTriggers": [
+        {
+          "unconditional": {},
+          "onTriggerFunction": "https://wish-moonstone-busboy.ngrok-free.dev/addon/contextual"
+        }
+      ]
+    }
+  }
+}

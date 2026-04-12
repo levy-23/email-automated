@@ -34,8 +34,8 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 4. **Gmail API Integration** ✅ DONE
 5. **Push Notifications (Pub/Sub + Watch)** ✅ DONE
 6. **Auto-Reply / Sending** ✅ DONE
-7. Gmail Add-on UI (Configuration) ← NEXT
-8. Hardening (logging, monitoring, audit, privacy policy)
+7. **Gmail Add-on UI (Configuration)** ✅ DONE
+8. Hardening (logging, monitoring, audit, privacy policy) ← NEXT
 9. Deployment (Cloud Run + managed Postgres)
 10. Verification & Publishing (OAuth verification, CASA assessment, Marketplace listing)
 
@@ -189,6 +189,58 @@ Implemented: optional auto-reply action on rules. When a rule matches, it can se
 - **Template interpolation is `{{variable}}` only** — no code execution, text/plain only
 - **No OAuth scope change needed** — `gmail.modify` already includes send permission
 - **RFC 2822 replies use `In-Reply-To` + `References` + `threadId`** — proper Gmail threading
+
+## Phase 7 — Gmail Add-on UI (Configuration) ✅ DONE
+
+Implemented: Google Workspace Add-on (HTTP alternate runtimes) that renders in Gmail's right sidebar. Users can manage rules, toggle them on/off, create/edit/delete rules, test rules against sample messages, and see which rule matches the currently viewed email. All add-on endpoints live under `/addon/*` in the same Express app. Auth via Google ID token verification (separate from JWT auth for REST API). 115 tests (97 existing + 18 new) all passing. TypeScript compiles clean.
+
+### Key files added in Phase 7
+- `src/addon/types.ts` — Card JSON TypeScript types, `AddonUser` type, Request augmentation
+- `src/addon/middleware.ts` — `addonAuth` middleware (Google ID token → user lookup, always returns Card JSON)
+- `src/addon/router.ts` — Express router mounting all `/addon/*` endpoints
+- `src/addon/cards/builders.ts` — Pure helper functions for Card JSON construction (card, section, widgets, buttons, responses)
+- `src/addon/cards/conditions.ts` — Match criteria ↔ form values conversion (`formToMatchCriteria`, `matchCriteriaToFormValues`, `extractConditionsFromForm`)
+- `src/addon/handlers/homepage.ts` — Homepage card (user info, rule count, recent activity, nav buttons)
+- `src/addon/handlers/rulesList.ts` — Rules list with enable/disable toggle switches
+- `src/addon/handlers/ruleForm.ts` — Create/edit rule form with match criteria builder + save handler
+- `src/addon/handlers/ruleDelete.ts` — Delete confirmation + execute
+- `src/addon/handlers/ruleTest.ts` — Test rule form + result display
+- `src/addon/handlers/contextual.ts` — Contextual trigger (shows matching rule for currently viewed email)
+- `src/addon/__tests__/conditions.test.ts` — 18 tests for match criteria conversion logic
+- `deployment.json` — Google Workspace Add-on deployment descriptor
+- `src/index.ts` — modified to mount addon router at `/addon`
+- `.env.example` — added `BASE_URL` variable
+
+### Add-on endpoints (all POST, all return Card JSON)
+- `POST /addon/homepage` — Homepage trigger
+- `POST /addon/rules` — List rules
+- `POST /addon/rules/toggle` — Toggle rule enabled/disabled
+- `POST /addon/rules/form` — Create/edit rule form
+- `POST /addon/rules/save` — Save rule (create or update)
+- `POST /addon/rules/delete-confirm` — Delete confirmation
+- `POST /addon/rules/delete` — Execute delete
+- `POST /addon/rules/test` — Test form
+- `POST /addon/rules/test-run` — Execute test
+- `POST /addon/contextual` — Contextual trigger (email view)
+
+### Decisions locked in Phase 7
+- **HTTP Add-on (Alternate Runtimes) over Apps Script** — same codebase, same deployment, no separate project
+- **UserInfo API auth for add-on, JWT auth for REST API** — add-on receives `userOAuthToken` from Google, calls `/oauth2/v3/userinfo` to get user identity, looks up by `googleSub`. Separate auth path from REST API's JWT middleware
+- **Flat conditions only in Card UI** — nested groups too complex for Card widgets; rules with nested groups show warning on edit
+- **Combined field:operator dropdown** — single dropdown per condition (e.g., "From - contains") avoids dynamic form issues
+- **Up to 5 conditions per rule in add-on** — "Add Condition" button re-renders form preserving existing values
+- **Card navigation model** — pushCard/popToRoot/updateCard for proper back-button behavior
+- **`BASE_URL` env var** — used for all action function URLs in Card JSON (ngrok for local dev, Cloud Run URL in prod)
+- **No CORS needed** — Google's add-on infrastructure makes server-to-server calls
+- **Card JSON responses use `{ action: { navigations: [...] } }`** — no `renderActions` wrapper; Google expects RenderActions proto fields directly at the top level
+- **Deployment scopes include `openid` and `userinfo.email`** — required for the `userOAuthToken` to work with the UserInfo API
+- **Static files served from `public/`** — logo image served via `/public/logo.png`
+
+### GCP setup needed for Phase 7
+- Enable "Google Workspace Add-ons API" in `email-automated-62`
+- Deploy descriptor: `gcloud workspace-add-ons deployments create emailAutomated --deployment-file=deployment.json`
+- Install for testing: `gcloud workspace-add-ons installations create emailAutomated`
+- Update `deployment.json` with ngrok URL for local dev
 
 ## Things to keep in mind generally
 

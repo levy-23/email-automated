@@ -1,14 +1,17 @@
 import 'dotenv/config';
+import path from 'path';
 import express from 'express';
 import authRouter from './routes/auth.js';
 import rulesRouter from './routes/rules.js';
 import webhooksRouter from './routes/webhooks.js';
+import addonRouter from './addon/router.js';
 import { prisma } from './lib/prisma.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
+app.use('/public', express.static(path.resolve('public')));
 
 app.get('/', (_req, res) => {
   res.json({
@@ -25,6 +28,7 @@ app.get('/health', (_req, res) => {
 app.use(authRouter);
 app.use(rulesRouter);
 app.use(webhooksRouter);
+app.use('/addon', addonRouter);
 
 if (process.env.NODE_ENV !== 'production') {
   import('./routes/debug.js').then((m) => app.use(m.default));
