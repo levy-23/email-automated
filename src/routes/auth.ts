@@ -6,6 +6,10 @@ import { signToken } from '../lib/jwt.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getGmailClient } from '../lib/gmail.js';
 import { startWatch } from '../lib/gmailWatch.js';
+import { logActivity, Actions } from '../lib/activityLog.js';
+import { createChildLogger } from '../lib/logger.js';
+
+const log = createChildLogger('auth');
 
 const router = Router();
 
@@ -59,11 +63,19 @@ router.get('/auth/google/callback', async (req, res) => {
 
     const { sub: googleSub, email, name, picture } = payload;
 
+    const existingUser = await prisma.user.findUnique({ where: { googleSub } });
+
     const user = await prisma.user.upsert({
       where: { googleSub },
       create: { email, googleSub, name: name ?? null, avatarUrl: picture ?? null },
       update: { email, name: name ?? null, avatarUrl: picture ?? null },
     });
+
+    await logActivity(
+      user.id,
+      existingUser ? Actions.USER_LOGIN : Actions.USER_CREATED,
+      { email: user.email },
+    );
 
     const accountData: {
       accessToken: string | null;
@@ -106,9 +118,11 @@ router.get('/auth/google/callback', async (req, res) => {
       const { gmail } = await getGmailClient(user.id);
       const topicName = process.env.PUBSUB_TOPIC!;
       await startWatch(gmail, user.id, topicName);
-      console.log(`Watch started for user ${user.email}`);
+      log.info({ email: user.email }, 'Watch started');
+      await logActivity(user.id, Actions.WATCH_STARTED, { email: user.email });
     } catch (err) {
-      console.error(`Failed to start watch for user ${user.email}:`, err);
+      log.error({ err, email: user.email }, 'Failed to start watch');
+      await logActivity(user.id, Actions.WATCH_FAILED, { email: user.email, error: String(err) });
       // Non-fatal — user can manually start via debug endpoint
     }
 
@@ -116,7 +130,7 @@ router.get('/auth/google/callback', async (req, res) => {
 
     res.json({ token, user: { id: user.id, email: user.email, name: user.name } });
   } catch (err) {
-    console.error('OAuth callback error:', err);
+    log.error({ err }, 'OAuth callback error');
     res.status(500).json({ error: 'Authentication failed' });
   }
 });

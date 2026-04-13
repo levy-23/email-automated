@@ -1,5 +1,8 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../lib/prisma.js';
+import { createChildLogger } from '../../lib/logger.js';
+
+const log = createChildLogger('addon-ruleTest');
 import { parseMatchCriteria } from '../../lib/ruleSchema.js';
 import { evaluateRule } from '../../lib/evaluator.js';
 import { logActivity, Actions } from '../../lib/activityLog.js';
@@ -68,7 +71,7 @@ export async function ruleTestForm(req: Request, res: Response): Promise<void> {
 
     res.json(pushCardResponse(testCard));
   } catch (err) {
-    console.error('Rule test form error:', err);
+    log.error({ err }, 'Rule test form error');
     res.json(errorResponse('Failed to load test form.'));
   }
 }
@@ -154,7 +157,7 @@ export async function ruleTestRun(req: Request, res: Response): Promise<void> {
 
     res.json(pushCardResponse(resultCard));
   } catch (err) {
-    console.error('Rule test run error:', err);
+    log.error({ err }, 'Rule test run error');
     res.json(errorResponse('Failed to run test.'));
   }
 }

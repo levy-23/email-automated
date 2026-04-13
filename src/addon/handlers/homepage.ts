@@ -1,11 +1,15 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../lib/prisma.js';
+import { createChildLogger } from '../../lib/logger.js';
+
+const log = createChildLogger('addon-homepage');
 import {
   card,
   section,
   decoratedText,
   buttonList,
   actionButton,
+  linkButton,
   textParagraph,
   pushCardResponse,
   errorResponse,
@@ -53,12 +57,18 @@ export async function homepage(req: Request, res: Response): Promise<void> {
             actionButton('Guide', `${baseUrl}/addon/guide`),
           ]),
         ]),
+        section(undefined, [
+          buttonList([
+            linkButton('Privacy Policy', `${baseUrl}/privacy-policy`),
+            linkButton('Terms of Service', `${baseUrl}/terms-of-service`),
+          ]),
+        ]),
       ],
     );
 
     res.json(pushCardResponse(homepageCard));
   } catch (err) {
-    console.error('Homepage error:', err);
+    log.error({ err }, 'Homepage error');
     res.json(errorResponse('Failed to load homepage. Please try again.'));
   }
 }

@@ -1,5 +1,8 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../lib/prisma.js';
+import { createChildLogger } from '../../lib/logger.js';
+
+const log = createChildLogger('addon-ruleDelete');
 import { logActivity, Actions } from '../../lib/activityLog.js';
 import {
   card,
@@ -56,7 +59,7 @@ export async function ruleDeleteConfirm(req: Request, res: Response): Promise<vo
 
     res.json(pushCardResponse(confirmCard));
   } catch (err) {
-    console.error('Delete confirm error:', err);
+    log.error({ err }, 'Delete confirm error');
     res.json(errorResponse('Failed to load confirmation.'));
   }
 }
@@ -124,7 +127,7 @@ export async function ruleDelete(req: Request, res: Response): Promise<void> {
 
     res.json(notifyAndRefresh('Rule deleted', rulesCard));
   } catch (err) {
-    console.error('Rule delete error:', err);
+    log.error({ err }, 'Rule delete error');
     res.json(errorResponse('Failed to delete rule.'));
   }
 }

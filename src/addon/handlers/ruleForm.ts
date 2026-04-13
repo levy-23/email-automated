@@ -1,5 +1,8 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../lib/prisma.js';
+import { createChildLogger } from '../../lib/logger.js';
+
+const log = createChildLogger('addon-ruleForm');
 import { parseMatchCriteria } from '../../lib/ruleSchema.js';
 import { logActivity, Actions } from '../../lib/activityLog.js';
 import {
@@ -233,7 +236,7 @@ export async function ruleForm(req: Request, res: Response): Promise<void> {
       autoReplyBody: '',
     })));
   } catch (err) {
-    console.error('Rule form error:', err);
+    log.error({ err }, 'Rule form error');
     res.json(errorResponse('Failed to load rule form.'));
   }
 }
@@ -371,7 +374,7 @@ export async function ruleSave(req: Request, res: Response): Promise<void> {
 
     res.json(notifyAndRefresh(notification, rulesCard));
   } catch (err) {
-    console.error('Rule save error:', err);
+    log.error({ err }, 'Rule save error');
     res.json(errorResponse('Failed to save rule. Please try again.'));
   }
 }

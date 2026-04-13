@@ -1,5 +1,8 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../lib/prisma.js';
+import { createChildLogger } from '../../lib/logger.js';
+
+const log = createChildLogger('addon-activityList');
 import {
   card,
   section,
@@ -18,6 +21,12 @@ const ACTION_LABELS: Record<string, string> = {
   no_rule_matched: 'No rule matched',
   auto_reply_sent: 'Auto-reply sent',
   auto_reply_skipped: 'Auto-reply skipped',
+  user_login: 'User login',
+  user_created: 'Account created',
+  watch_started: 'Watch started',
+  watch_failed: 'Watch failed',
+  webhook_received: 'Webhook received',
+  webhook_error: 'Webhook error',
 };
 
 const ACTION_ICONS: Record<string, string> = {
@@ -29,6 +38,12 @@ const ACTION_ICONS: Record<string, string> = {
   no_rule_matched: 'EMAIL',
   auto_reply_sent: 'EMAIL',
   auto_reply_skipped: 'EMAIL',
+  user_login: 'PERSON',
+  user_created: 'PERSON',
+  watch_started: 'EVENT',
+  watch_failed: 'EVENT',
+  webhook_received: 'EVENT',
+  webhook_error: 'EVENT',
 };
 
 export async function activityList(req: Request, res: Response): Promise<void> {
@@ -85,7 +100,7 @@ export async function activityList(req: Request, res: Response): Promise<void> {
       ]),
     ));
   } catch (err) {
-    console.error('Activity list error:', err);
+    log.error({ err }, 'Activity list error');
     res.json(errorResponse('Failed to load activity.'));
   }
 }

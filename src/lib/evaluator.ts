@@ -2,6 +2,9 @@ import type { Condition, ConditionGroup, MatchCriteria } from './ruleSchema.js';
 import { isConditionGroup, parseMatchCriteria } from './ruleSchema.js';
 import type { EmailMessage } from './email.js';
 import type { Rule } from '../generated/prisma/client.js';
+import { createChildLogger } from './logger.js';
+
+const log = createChildLogger('evaluator');
 
 // --- Evaluator (pure, synchronous, no I/O) ---
 
@@ -150,7 +153,7 @@ export function selectMatchingRule(
       const criteria = parseMatchCriteria(rule.matchCriteria);
       if (evaluateRule(criteria, message)) return rule;
     } catch {
-      console.warn(`Skipping rule ${rule.id}: invalid matchCriteria`);
+      log.warn({ ruleId: rule.id }, 'Skipping rule: invalid matchCriteria');
     }
   }
   return null;

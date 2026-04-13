@@ -10,6 +10,12 @@ export const Actions = {
   NO_RULE_MATCHED: 'no_rule_matched',
   AUTO_REPLY_SENT: 'auto_reply_sent',
   AUTO_REPLY_SKIPPED: 'auto_reply_skipped',
+  USER_LOGIN: 'user_login',
+  USER_CREATED: 'user_created',
+  WATCH_STARTED: 'watch_started',
+  WATCH_FAILED: 'watch_failed',
+  WEBHOOK_RECEIVED: 'webhook_received',
+  WEBHOOK_ERROR: 'webhook_error',
 } as const;
 
 export async function logActivity(

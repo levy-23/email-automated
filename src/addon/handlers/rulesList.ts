@@ -1,5 +1,8 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../lib/prisma.js';
+import { createChildLogger } from '../../lib/logger.js';
+
+const log = createChildLogger('addon-rulesList');
 import { logActivity, Actions } from '../../lib/activityLog.js';
 import {
   card,
@@ -80,7 +83,7 @@ export async function rulesList(req: Request, res: Response): Promise<void> {
 
     res.json(pushCardResponse(buildRulesCard(rules, baseUrl)));
   } catch (err) {
-    console.error('Rules list error:', err);
+    log.error({ err }, 'Rules list error');
     res.json(errorResponse('Failed to load rules.'));
   }
 }
@@ -131,7 +134,7 @@ export async function ruleToggle(req: Request, res: Response): Promise<void> {
 
     res.json(updateCardResponse(buildRulesCard(rules, baseUrl)));
   } catch (err) {
-    console.error('Rule toggle error:', err);
+    log.error({ err }, 'Rule toggle error');
     res.json(errorResponse('Failed to toggle rule.'));
   }
 }

@@ -3,8 +3,11 @@ import { prisma } from '../lib/prisma.js';
 import { getGmailClient } from '../lib/gmail.js';
 import { decodePubSubMessage, getNewMessageIds } from '../lib/gmailHistory.js';
 import { processMessage } from '../lib/processMessage.js';
-import { logActivity } from '../lib/activityLog.js';
+import { logActivity, Actions } from '../lib/activityLog.js';
 import { startWatch, watchNeedsRenewal } from '../lib/gmailWatch.js';
+import { createChildLogger } from '../lib/logger.js';
+
+const log = createChildLogger('webhooks');
 
 const router = Router();
 
@@ -18,6 +21,7 @@ router.post('/webhooks/gmail', async (req, res) => {
     }
 
     const { emailAddress, historyId: notifiedHistoryId } = decodePubSubMessage(data);
+    log.info({ emailAddress, historyId: notifiedHistoryId }, 'Webhook received');
 
     // Look up user by email
     const user = await prisma.user.findUnique({
@@ -26,7 +30,7 @@ router.post('/webhooks/gmail', async (req, res) => {
     });
 
     if (!user || !user.googleAccount) {
-      console.warn(`Webhook: no user found for email ${emailAddress}`);
+      log.warn({ emailAddress }, 'No user found for email');
       // Return 200 so Pub/Sub doesn't redeliver
       res.status(200).json({ status: 'ignored', reason: 'unknown_user' });
       return;
@@ -34,7 +38,7 @@ router.post('/webhooks/gmail', async (req, res) => {
 
     const startHistoryId = user.googleAccount.historyId;
     if (!startHistoryId) {
-      console.warn(`Webhook: no historyId stored for user ${user.id}, skipping`);
+      log.warn({ userId: user.id }, 'No historyId stored, skipping');
       // Store the notified historyId so future notifications work
       await prisma.googleAccount.update({
         where: { userId: user.id },
@@ -62,7 +66,7 @@ router.post('/webhooks/gmail', async (req, res) => {
           where: { userId_gmailMessageId: { userId: user.id, gmailMessageId: messageId } },
         });
         if (existing) {
-          console.log(`Webhook: skipping already-processed message ${messageId}`);
+          log.info({ messageId }, 'Skipping already-processed message');
           continue;
         }
 
@@ -75,8 +79,8 @@ router.post('/webhooks/gmail', async (req, res) => {
 
         results.push(result);
       } catch (err) {
-        console.error(`Webhook: failed to process message ${messageId}:`, err);
-        await logActivity(user.id, 'webhook_process_error', {
+        log.error({ err, messageId }, 'Failed to process message');
+        await logActivity(user.id, Actions.WEBHOOK_ERROR, {
           messageId,
           error: String(err),
         });
@@ -88,16 +92,16 @@ router.post('/webhooks/gmail', async (req, res) => {
       try {
         const topicName = process.env.PUBSUB_TOPIC!;
         await startWatch(gmail, user.id, topicName);
-        console.log(`Webhook: renewed watch for ${emailAddress}`);
+        log.info({ emailAddress }, 'Renewed watch');
       } catch (err) {
-        console.error(`Webhook: failed to renew watch for ${emailAddress}:`, err);
+        log.error({ err, emailAddress }, 'Failed to renew watch');
       }
     }
 
-    console.log(`Webhook: processed ${results.length} messages for ${emailAddress}`);
+    log.info({ emailAddress, count: results.length }, 'Processed messages');
     res.status(200).json({ status: 'ok', processed: results.length });
   } catch (err) {
-    console.error('Webhook error:', err);
+    log.error({ err }, 'Webhook error');
     // Still return 200 to prevent Pub/Sub infinite redelivery
     res.status(200).json({ status: 'error' });
   }

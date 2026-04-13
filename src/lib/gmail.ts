@@ -2,6 +2,9 @@ import { google, gmail_v1 } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library';
 import { prisma } from './prisma.js';
 import { decrypt, encrypt } from './crypto.js';
+import { createChildLogger } from './logger.js';
+
+const log = createChildLogger('gmail');
 
 export interface GmailClient {
   gmail: gmail_v1.Gmail;
@@ -43,7 +46,7 @@ export async function getGmailClient(userId: string): Promise<GmailClient> {
     if (Object.keys(update).length > 0) {
       prisma.googleAccount
         .update({ where: { userId }, data: update })
-        .catch((err) => console.error('Failed to persist refreshed tokens:', err));
+        .catch((err) => log.error({ err }, 'Failed to persist refreshed tokens'));
     }
   });
 

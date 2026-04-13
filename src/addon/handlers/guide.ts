@@ -47,8 +47,7 @@ export async function guide(_req: Request, res: Response): Promise<void> {
       ]),
       section('Tips', [
         textParagraph(
-          '• Use <b>"From - contains"</b> instead of "exact match" for sender emails — the from field often includes a display name\n'
-          + '• Use <b>"From - domain"</b> to match all emails from a company (e.g. "amazon.com")\n'
+          '• Use <b>"From - domain"</b> to match all emails from a company (e.g. "amazon.com")\n'
           + '• Test your rules using the test feature before relying on them\n'
           + '• You can disable a rule temporarily without deleting it using the toggle in the rules list\n'
           + '• Gmail labels can be nested — use "Parent/Child" format (e.g. "Work/Invoices")\n'

@@ -1,5 +1,8 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../../lib/prisma.js';
+import { createChildLogger } from '../../lib/logger.js';
+
+const log = createChildLogger('addon-contextual');
 import { getGmailClient } from '../../lib/gmail.js';
 import { gmailMessageToEmailMessage } from '../../lib/gmailAdapter.js';
 import { selectMatchingRule } from '../../lib/evaluator.js';
@@ -92,7 +95,7 @@ export async function contextual(req: Request, res: Response): Promise<void> {
       ));
     }
   } catch (err) {
-    console.error('Contextual trigger error:', err);
+    log.error({ err }, 'Contextual trigger error');
     res.json(errorResponse('Failed to analyze email.'));
   }
 }

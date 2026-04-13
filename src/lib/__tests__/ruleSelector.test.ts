@@ -87,14 +87,11 @@ describe('selectMatchingRule', () => {
   });
 
   it('skips rules with invalid matchCriteria without throwing', () => {
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const rules = [
       makeRule({ id: 'r1', priority: 0, matchCriteria: { invalid: true } }),
       makeRule({ id: 'r2', priority: 1, matchCriteria: matchingCriteria }),
     ];
     const result = selectMatchingRule(rules, makeMessage());
     expect(result?.id).toBe('r2');
-    expect(spy).toHaveBeenCalledWith(expect.stringContaining('r1'));
-    spy.mockRestore();
   });
 });

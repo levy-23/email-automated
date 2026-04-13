@@ -1,6 +1,9 @@
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
 import type { AddonUser, RenderActions } from './types.js';
+import { createChildLogger } from '../lib/logger.js';
+
+const log = createChildLogger('addon-auth');
 
 function authRequiredCard(baseUrl: string): RenderActions {
   return {
@@ -71,7 +74,7 @@ export async function addonAuth(
   const oauthToken = req.body?.authorizationEventObject?.userOAuthToken;
 
   if (!oauthToken) {
-    console.log('Add-on auth: no userOAuthToken in request');
+    log.info('No userOAuthToken in request');
     res.json(authRequiredCard(baseUrl));
     return;
   }
@@ -83,7 +86,7 @@ export async function addonAuth(
     });
 
     if (!userinfoRes.ok) {
-      console.error('Add-on auth: userinfo request failed', userinfoRes.status);
+      log.error({ status: userinfoRes.status }, 'Userinfo request failed');
       res.json(errorCard('Failed to verify identity.'));
       return;
     }
@@ -101,7 +104,7 @@ export async function addonAuth(
     });
 
     if (!user) {
-      console.log('Add-on auth: no user found for googleSub', userinfo.sub);
+      log.info({ googleSub: userinfo.sub }, 'No user found for googleSub');
       res.json(authRequiredCard(baseUrl));
       return;
     }
@@ -109,7 +112,7 @@ export async function addonAuth(
     req.addonUser = user as AddonUser;
     next();
   } catch (err) {
-    console.error('Add-on auth error:', err);
+    log.error({ err }, 'Add-on auth error');
     res.json(errorCard('Authentication failed. Please try again.'));
   }
 }

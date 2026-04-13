@@ -9,6 +9,8 @@
     "common": {
       "name": "Email Automated",
       "logoUrl": "https://freepngimg.com/download/icon/gmail/64774-computer-gmail-email-icons-png-image-high-quality.png",
+      "privacyPolicyUrl": "https://wish-moonstone-busboy.ngrok-free.dev/privacy-policy",
+      "termsOfServiceUrl": "https://wish-moonstone-busboy.ngrok-free.dev/terms-of-service",
       "homepageTrigger": {
         "runFunction": "https://wish-moonstone-busboy.ngrok-free.dev/addon/homepage"
       }

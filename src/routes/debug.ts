@@ -6,6 +6,9 @@ import { processMessage } from '../lib/processMessage.js';
 import { startWatch, stopWatch } from '../lib/gmailWatch.js';
 import { sendReply } from '../lib/gmailSend.js';
 import { gmailMessageToEmailMessage } from '../lib/gmailAdapter.js';
+import { createChildLogger } from '../lib/logger.js';
+
+const log = createChildLogger('debug');
 
 const router = Router();
 
@@ -20,7 +23,7 @@ router.post('/debug/process-message', requireAuth, async (req, res) => {
     const result = await processMessage(req.user!.sub, gmailMessageId);
     res.json(result);
   } catch (err) {
-    console.error('process-message error:', err);
+    log.error({ err }, 'process-message error');
     res.status(500).json({ error: 'Failed to process message' });
   }
 });
@@ -45,7 +48,7 @@ router.post('/debug/process-latest', requireAuth, async (req, res) => {
     const result = await processMessage(userId, messageId);
     res.json(result);
   } catch (err) {
-    console.error('process-latest error:', err);
+    log.error({ err }, 'process-latest error');
     res.status(500).json({ error: 'Failed to process latest message' });
   }
 });
@@ -58,7 +61,7 @@ router.post('/debug/start-watch', requireAuth, async (req, res) => {
     const result = await startWatch(gmail, userId, topicName);
     res.json({ status: 'watching', ...result });
   } catch (err) {
-    console.error('start-watch error:', err);
+    log.error({ err }, 'start-watch error');
     res.status(500).json({ error: 'Failed to start watch' });
   }
 });
@@ -70,7 +73,7 @@ router.post('/debug/stop-watch', requireAuth, async (req, res) => {
     await stopWatch(gmail, userId);
     res.json({ status: 'stopped' });
   } catch (err) {
-    console.error('stop-watch error:', err);
+    log.error({ err }, 'stop-watch error');
     res.status(500).json({ error: 'Failed to stop watch' });
   }
 });
@@ -83,7 +86,7 @@ router.post('/debug/renew-watches', requireAuth, async (req, res) => {
     const result = await startWatch(gmail, userId, topicName);
     res.json({ status: 'renewed', ...result });
   } catch (err) {
-    console.error('renew-watches error:', err);
+    log.error({ err }, 'renew-watches error');
     res.status(500).json({ error: 'Failed to renew watch' });
   }
 });
@@ -138,7 +141,7 @@ router.post('/debug/send-test-reply', requireAuth, async (req, res) => {
 
     res.json({ status: 'sent', sentMessageId: sentId, threadId });
   } catch (err) {
-    console.error('send-test-reply error:', err);
+    log.error({ err }, 'send-test-reply error');
     res.status(500).json({ error: 'Failed to send test reply' });
   }
 });
