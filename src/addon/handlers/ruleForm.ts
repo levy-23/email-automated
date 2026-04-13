@@ -140,6 +140,7 @@ function buildRuleFormCard(opts: {
   ];
   if (isEdit) {
     submitButtons.push(
+      actionButton('Test', `${baseUrl}/addon/rules/test`, [param('ruleId', opts.ruleId!)]),
       dangerButton('Delete', `${baseUrl}/addon/rules/delete-confirm`, [param('ruleId', opts.ruleId!)]),
     );
   }

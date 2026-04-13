@@ -50,6 +50,7 @@ export async function homepage(req: Request, res: Response): Promise<void> {
           buttonList([
             actionButton('View Rules', `${baseUrl}/addon/rules`),
             actionButton('View Activity', `${baseUrl}/addon/activity`),
+            actionButton('Guide', `${baseUrl}/addon/guide`),
           ]),
         ]),
       ],

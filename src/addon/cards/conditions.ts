@@ -5,7 +5,6 @@ import { isConditionGroup } from '../../lib/ruleSchema.js';
 // Combined field:operator dropdown options
 export const CONDITION_OPTIONS: SelectionItem[] = [
   { text: 'From - contains email/name', value: 'from:contains' },
-  { text: 'From - exact full match', value: 'from:exact' },
   { text: 'From - domain (e.g. gmail.com)', value: 'from:domain' },
   { text: 'To - contains', value: 'to:contains' },
   { text: 'To - exact match', value: 'to:exact' },

@@ -7,6 +7,7 @@ import { ruleDeleteConfirm, ruleDelete } from './handlers/ruleDelete.js';
 import { ruleTestForm, ruleTestRun } from './handlers/ruleTest.js';
 import { contextual } from './handlers/contextual.js';
 import { activityList } from './handlers/activityList.js';
+import { guide } from './handlers/guide.js';
 
 const router = Router();
 
@@ -28,6 +29,9 @@ router.post('/rules/test-run', ruleTestRun);
 
 // Activity log
 router.post('/activity', activityList);
+
+// Guide
+router.post('/guide', guide);
 
 // Contextual trigger (email view)
 router.post('/contextual', contextual);

@@ -36,7 +36,10 @@ export async function activityList(req: Request, res: Response): Promise<void> {
 
   try {
     const activities = await prisma.activityLog.findMany({
-      where: { userId: user.id },
+      where: {
+        userId: user.id,
+        action: { not: 'webhook_process_error' },
+      },
       orderBy: { createdAt: 'desc' },
       take: 20,
       select: { action: true, details: true, createdAt: true },
