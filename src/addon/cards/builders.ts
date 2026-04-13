@@ -46,7 +46,7 @@ export function decoratedText(opts: {
     name: string;
     value: string;
     selected: boolean;
-    action: Action;
+    action?: Action;
   };
 }): Widget {
   const dt: DecoratedText = { text: opts.text };
@@ -61,8 +61,10 @@ export function decoratedText(opts: {
       value: opts.switchControl.value,
       selected: opts.switchControl.selected,
       controlType: 'SWITCH',
-      onChangeAction: opts.switchControl.action,
     };
+    if (opts.switchControl.action) {
+      dt.switchControl.onChangeAction = opts.switchControl.action;
+    }
   }
   return { decoratedText: dt };
 }

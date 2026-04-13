@@ -112,7 +112,7 @@ export interface SwitchControl {
   name: string;
   value: string;
   selected?: boolean;
-  onChangeAction: Action;
+  onChangeAction?: Action;
   controlType?: 'SWITCH' | 'CHECK_BOX';
 }
 

@@ -49,11 +49,8 @@ export async function homepage(req: Request, res: Response): Promise<void> {
         section(undefined, [
           buttonList([
             actionButton('View Rules', `${baseUrl}/addon/rules`),
-            actionButton('Create Rule', `${baseUrl}/addon/rules/form`),
+            actionButton('View Activity', `${baseUrl}/addon/activity`),
           ]),
-        ]),
-        section(undefined, [
-          textParagraph('<font size="1"><font color="#999999"><a href="https://www.flaticon.com/free-icons/definition" title="definition icons">Icon by Freepik - Flaticon</a></font></font>'),
         ]),
       ],
     );

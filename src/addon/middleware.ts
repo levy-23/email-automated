@@ -89,7 +89,6 @@ export async function addonAuth(
     }
 
     const userinfo = await userinfoRes.json() as { sub?: string; email?: string };
-    console.log('Add-on auth userinfo:', { sub: userinfo.sub, email: userinfo.email });
 
     if (!userinfo.sub) {
       res.json(errorCard('Could not determine user identity.'));

@@ -62,7 +62,6 @@ function buildRuleFormCard(opts: {
         name: 'enabled',
         value: 'true',
         selected: opts.enabled,
-        action: action(`${baseUrl}/addon/rules/form`, opts.ruleId ? [param('ruleId', opts.ruleId)] : []),
       },
     }),
   ];
@@ -123,7 +122,6 @@ function buildRuleFormCard(opts: {
         name: 'autoReplyEnabled',
         value: 'true',
         selected: opts.autoReplyEnabled,
-        action: action(`${baseUrl}/addon/rules/form`, opts.ruleId ? [param('ruleId', opts.ruleId)] : []),
       },
     }),
     textInput({
