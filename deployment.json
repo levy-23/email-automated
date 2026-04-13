@@ -9,20 +9,18 @@
     "common": {
       "name": "Email Automated",
       "logoUrl": "https://freepngimg.com/download/icon/gmail/64774-computer-gmail-email-icons-png-image-high-quality.png",
-      "privacyPolicyUrl": "https://wish-moonstone-busboy.ngrok-free.dev/privacy-policy",
-      "termsOfServiceUrl": "https://wish-moonstone-busboy.ngrok-free.dev/terms-of-service",
       "homepageTrigger": {
-        "runFunction": "https://wish-moonstone-busboy.ngrok-free.dev/addon/homepage"
+        "runFunction": "https://email-automated-gs6wqs5gfq-uc.a.run.app/addon/homepage"
       }
     },
     "gmail": {
       "homepageTrigger": {
-        "runFunction": "https://wish-moonstone-busboy.ngrok-free.dev/addon/homepage"
+        "runFunction": "https://email-automated-gs6wqs5gfq-uc.a.run.app/addon/homepage"
       },
       "contextualTriggers": [
         {
           "unconditional": {},
-          "onTriggerFunction": "https://wish-moonstone-busboy.ngrok-free.dev/addon/contextual"
+          "onTriggerFunction": "https://email-automated-gs6wqs5gfq-uc.a.run.app/addon/contextual"
         }
       ]
     }

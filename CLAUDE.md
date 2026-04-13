@@ -16,7 +16,7 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 ## Tech stack
 
 - **Backend:** Node.js + TypeScript + Express
-- **Database:** PostgreSQL (local via Docker, managed in prod later)
+- **Database:** PostgreSQL (local via Docker, Cloud SQL in prod)
 - **ORM:** Prisma 7 (with `@prisma/adapter-pg`)
 - **Package manager:** pnpm
 - **Auth:** JWT tokens (HS256, 7d expiry)
@@ -37,8 +37,8 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 6. **Auto-Reply / Sending** ✅ DONE
 7. **Gmail Add-on UI (Configuration)** ✅ DONE
 8. **Hardening (logging, monitoring, audit, privacy policy)** ✅ DONE
-9. Deployment (Cloud Run + managed Postgres) ← NEXT
-10. Verification & Publishing (OAuth verification, CASA assessment, Marketplace listing)
+9. **Deployment (Cloud Run + managed Postgres)** ✅ DONE
+10. Verification & Publishing (OAuth verification, CASA assessment, Marketplace listing) ← NEXT
 
 ## Key files in the codebase
 
@@ -284,10 +284,43 @@ Implemented: structured logging, global error handling, security headers, rate l
 - **Webhook always-return-200 preserved** — global error handler only catches other routes
 - **No Prisma schema changes** — `ActivityLog.action` is a plain string, new action types need no migration
 
+## Phase 9 — Deployment (Cloud Run + managed Postgres) ✅ DONE
+
+Implemented: Multi-stage Dockerfile (deps → build → slim runtime), Cloud Run deployment script with Cloud SQL Postgres, Artifact Registry, Secret Manager for sensitive env vars, and auto-migration on container start. Docker image builds clean locally. 115 tests still passing. TypeScript compiles clean.
+
+### Key files added in Phase 9
+- `Dockerfile` — Three-stage build: install deps (with openssl for Prisma), generate Prisma client + compile TS, slim production runtime. Runs `prisma migrate deploy` on startup before `node dist/index.js`.
+- `.dockerignore` — Excludes node_modules, dist, .env, tests, etc.
+- `deploy.sh` — Full deployment script: enables GCP APIs, creates Artifact Registry repo, Cloud SQL Postgres instance (db-f1-micro, private IP), Secret Manager secrets, builds + pushes Docker image, deploys to Cloud Run with all env vars/secrets wired up.
+
+### GCP infrastructure (Phase 9)
+- **Cloud Run**: `email-automated` service, us-central1, 512Mi RAM, 1 CPU, 0–3 instances, port 8080
+- **Cloud SQL**: `email-automated-db`, Postgres 16, db-f1-micro, private IP only, storage auto-increase
+- **Artifact Registry**: `email-automated` Docker repo, us-central1
+- **Secret Manager**: `DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `JWT_SECRET`, `ENCRYPTION_KEY`
+- **IAM**: Default Compute SA gets `secretmanager.secretAccessor` + `cloudsql.client` roles
+
+### Post-deployment checklist
+1. Set secret values in Secret Manager (DATABASE_URL format: `postgresql://emailauto:PASSWORD@/email_automated?host=/cloudsql/CONNECTION_NAME`)
+2. Update `GOOGLE_REDIRECT_URI` and `BASE_URL` env vars with Cloud Run URL
+3. Add Cloud Run callback URL to OAuth redirect URIs in GCP Console
+4. Update Pub/Sub push subscription endpoint to Cloud Run URL
+5. Update `deployment.json` URLs and redeploy the add-on
+
+### Decisions locked in Phase 9
+- **Multi-stage Docker build** — keeps final image small (~250MB); devDependencies excluded from runtime
+- **`prisma migrate deploy` in CMD** — runs migrations on every container start; idempotent and ensures schema is always current
+- **node:22-slim + openssl** — slim base reduces image size; openssl required by Prisma
+- **Secret Manager over plain env vars** — sensitive values (DB password, JWT secret, encryption key, OAuth credentials) stored in Secret Manager, injected by Cloud Run
+- **Cloud SQL private IP only** — no public IP; Cloud Run connects via Cloud SQL Auth Proxy (built into `--add-cloudsql-instances`)
+- **db-f1-micro tier** — cheapest Cloud SQL tier; sufficient for initial launch, can be upgraded later
+- **0 min instances** — scales to zero when idle to minimize costs; cold start ~5s acceptable for this use case
+- **`--allow-unauthenticated` on Cloud Run** — the app handles its own auth (JWT + webhook endpoints); Cloud Run IAM auth would block Pub/Sub and add-on calls
+
 ## Things to keep in mind generally
 
 - Don't commit `.env` or any credentials JSON
-- Don't publish the OAuth consent screen — stay in Testing mode through Phase 9
+- Don't publish the OAuth consent screen — stay in Testing mode through Phase 10
 - Pub/Sub watch subscriptions expire every 7 days (relevant in Phase 5)
 - Solo dev work; user prefers step-by-step execution with confirmation between steps
 - Update this file at the end of every phase with what was done and what's next
