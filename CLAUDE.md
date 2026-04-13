@@ -22,6 +22,7 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 - **Auth:** JWT tokens (HS256, 7d expiry)
 - **OAuth:** `google-auth-library` (OAuth2Client + verifyIdToken)
 - **Validation:** Zod v4
+- **Logging:** Pino (structured JSON, Cloud Logging compatible)
 - **Testing:** Vitest
 - **Source control:** Git + GitHub (private repo)
 - **OS:** macOS
@@ -35,8 +36,8 @@ The backend is the brain. The Gmail add-on is a thin config UI that calls the ba
 5. **Push Notifications (Pub/Sub + Watch)** ✅ DONE
 6. **Auto-Reply / Sending** ✅ DONE
 7. **Gmail Add-on UI (Configuration)** ✅ DONE
-8. Hardening (logging, monitoring, audit, privacy policy) ← NEXT
-9. Deployment (Cloud Run + managed Postgres)
+8. **Hardening (logging, monitoring, audit, privacy policy)** ✅ DONE
+9. Deployment (Cloud Run + managed Postgres) ← NEXT
 10. Verification & Publishing (OAuth verification, CASA assessment, Marketplace listing)
 
 ## Key files in the codebase
@@ -241,6 +242,47 @@ Implemented: Google Workspace Add-on (HTTP alternate runtimes) that renders in G
 - Deploy descriptor: `gcloud workspace-add-ons deployments create emailAutomated --deployment-file=deployment.json`
 - Install for testing: `gcloud workspace-add-ons installations create emailAutomated`
 - Update `deployment.json` with ngrok URL for local dev
+
+## Phase 8 — Hardening ✅ DONE
+
+Implemented: structured logging, global error handling, security headers, rate limiting, enhanced health checks, privacy policy & terms of service, and audit logging enhancements. 115 tests all passing. TypeScript compiles clean.
+
+### Key files added in Phase 8
+- `src/lib/logger.ts` — Pino singleton. `LOG_LEVEL` env var, `pino-pretty` in dev, JSON with Cloud Logging severity mapping in prod.
+- `src/middleware/requestLogger.ts` — `pino-http` middleware. Correlation ID from `x-request-id` header or `crypto.randomUUID()`. Skips `/health`. Redacts `authorization` header.
+- `src/middleware/errorHandler.ts` — Global Express error middleware (`notFoundHandler` + `errorHandler`). Handles Zod errors → 400, Prisma P2002 → 409, P2025 → 404, malformed JSON → 400, generic → 500. Returns `{ error, requestId }`.
+- `src/middleware/rateLimiter.ts` — Three tiers: `authLimiter` (10/15min), `apiLimiter` (100/15min), `webhookLimiter` (300/min).
+- `public/privacy-policy.html` — Privacy policy (GDPR, Google API Limited Use compliance). Contact: `email.automated62@gmail.com`.
+- `public/terms-of-service.html` — Terms of service. Contact: `email.automated62@gmail.com`.
+
+### Key files modified in Phase 8
+- `src/index.ts` — Added helmet, body size limit (1mb), request logger, rate limiters, trust proxy (prod), enhanced health check (DB connectivity via `SELECT 1`), privacy/terms routes, 404 catch-all + global error handler.
+- `src/lib/activityLog.ts` — Added actions: `USER_LOGIN`, `USER_CREATED`, `WATCH_STARTED`, `WATCH_FAILED`, `WEBHOOK_RECEIVED`, `WEBHOOK_ERROR`.
+- `src/routes/auth.ts` — Audit logs for user login/creation, watch start/fail.
+- `src/routes/webhooks.ts` — Logs `WEBHOOK_RECEIVED` on entry, uses `Actions.WEBHOOK_ERROR` constant.
+- `src/addon/handlers/homepage.ts` — Privacy Policy and Terms of Service link buttons at bottom.
+- `src/addon/handlers/activityList.ts` — Display labels and icons for new audit action types.
+- `deployment.json` — Added `privacyPolicyUrl` and `termsOfServiceUrl`.
+- `.env.example` — Added `PUBSUB_TOPIC` and `LOG_LEVEL`.
+- All 17 source files with `console.log/error/warn` replaced with Pino structured logging.
+
+### New dependencies in Phase 8
+- `pino` — Structured JSON logging (prod)
+- `pino-http` — Express request logging middleware (prod)
+- `pino-pretty` — Human-readable dev logs (dev)
+- `helmet` — Security headers (prod)
+- `express-rate-limit` — Rate limiting (prod)
+
+### Decisions locked in Phase 8
+- **Pino over Winston** — faster, native JSON, Cloud Logging severity mapping out of the box
+- **Child loggers per module** — `createChildLogger('name')` adds `module` field to all log entries
+- **Correlation IDs from `x-request-id`** — Cloud Run sets this header; fallback to `crypto.randomUUID()`
+- **Health check skipped in request logging** — reduces noise from liveness probes
+- **Rate limiters as path-based middleware** — mounted before routers, no per-route wiring needed
+- **Trust proxy only in production** — Cloud Run uses a load balancer; local dev doesn't need it
+- **Privacy/terms as static HTML** — no templating needed; served via `res.sendFile`
+- **Webhook always-return-200 preserved** — global error handler only catches other routes
+- **No Prisma schema changes** — `ActivityLog.action` is a plain string, new action types need no migration
 
 ## Things to keep in mind generally
 
