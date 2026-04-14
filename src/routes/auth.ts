@@ -27,11 +27,13 @@ const SCOPES = [
   'https://www.googleapis.com/auth/gmail.labels',
 ];
 
-router.get('/auth/google', (_req, res) => {
+router.get('/auth/google', (req, res) => {
+  const state = req.query.redirect === 'dashboard' ? 'dashboard' : undefined;
   const url = oauth2Client.generateAuthUrl({
     access_type: 'offline',
     prompt: 'consent',
     scope: SCOPES,
+    state,
   });
   res.redirect(url);
 });
@@ -127,6 +129,13 @@ router.get('/auth/google/callback', async (req, res) => {
     }
 
     const token = signToken({ sub: user.id, email: user.email });
+
+    // If request came from the dashboard, redirect back with token
+    const redirectTo = req.query.state as string | undefined;
+    if (redirectTo === 'dashboard') {
+      res.redirect(`/dashboard#token=${encodeURIComponent(token)}`);
+      return;
+    }
 
     res.json({ token, user: { id: user.id, email: user.email, name: user.name } });
   } catch (err) {

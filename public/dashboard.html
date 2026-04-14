@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Email Automated — Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; }
+    .container { max-width: 800px; margin: 0 auto; padding: 24px; }
+
+    /* Header */
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 32px; }
+    .header h1 { font-size: 24px; }
+    .user-info { display: flex; align-items: center; gap: 12px; }
+    .user-info img { width: 32px; height: 32px; border-radius: 50%; }
+    .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; }
+    .btn-primary { background: #1a73e8; color: #fff; }
+    .btn-primary:hover { background: #1557b0; }
+    .btn-danger { background: #d93025; color: #fff; }
+    .btn-danger:hover { background: #b3261e; }
+    .btn-secondary { background: #e8eaed; color: #333; }
+    .btn-secondary:hover { background: #dadce0; }
+    .btn-sm { padding: 4px 12px; font-size: 13px; }
+    .btn-logout { background: none; border: 1px solid #ccc; color: #666; padding: 6px 14px; }
+
+    /* Login */
+    .login-screen { text-align: center; margin-top: 120px; }
+    .login-screen h1 { font-size: 28px; margin-bottom: 8px; }
+    .login-screen p { color: #666; margin-bottom: 24px; }
+    .btn-google { display: inline-flex; align-items: center; gap: 8px; padding: 10px 24px; font-size: 16px; background: #fff; border: 1px solid #dadce0; border-radius: 6px; cursor: pointer; color: #333; }
+    .btn-google:hover { background: #f8f9fa; }
+
+    /* Cards */
+    .card { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; padding: 20px; margin-bottom: 16px; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .card-header h3 { font-size: 16px; }
+    .rule-meta { font-size: 13px; color: #666; margin-bottom: 8px; }
+    .rule-actions { display: flex; gap: 8px; align-items: center; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 500; }
+    .badge-label { background: #e8f0fe; color: #1a73e8; }
+    .badge-reply { background: #fce8e6; color: #d93025; }
+    .badge-enabled { background: #e6f4ea; color: #137333; }
+    .badge-disabled { background: #f1f3f4; color: #80868b; }
+
+    /* Toggle */
+    .toggle { position: relative; width: 44px; height: 24px; cursor: pointer; }
+    .toggle input { display: none; }
+    .toggle-slider { position: absolute; inset: 0; background: #dadce0; border-radius: 12px; transition: .2s; }
+    .toggle-slider:before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+    .toggle input:checked + .toggle-slider { background: #1a73e8; }
+    .toggle input:checked + .toggle-slider:before { transform: translateX(20px); }
+
+    /* Form */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 100; justify-content: center; align-items: flex-start; padding-top: 60px; }
+    .modal-overlay.active { display: flex; }
+    .modal { background: #fff; border-radius: 12px; padding: 28px; width: 560px; max-height: 80vh; overflow-y: auto; }
+    .modal h2 { margin-bottom: 20px; font-size: 20px; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; color: #555; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px 12px; border: 1px solid #dadce0; border-radius: 6px; font-size: 14px; font-family: inherit; }
+    .form-group textarea { resize: vertical; min-height: 80px; }
+    .form-row { display: flex; gap: 8px; }
+    .form-row > * { flex: 1; }
+    .form-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+
+    /* Conditions */
+    .condition-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .condition-row select, .condition-row input { padding: 6px 10px; border: 1px solid #dadce0; border-radius: 6px; font-size: 13px; }
+    .condition-row select { width: 140px; }
+    .condition-row input { flex: 1; }
+    .condition-remove { background: none; border: none; color: #d93025; cursor: pointer; font-size: 18px; padding: 0 4px; }
+
+    /* Empty state */
+    .empty { text-align: center; padding: 48px; color: #666; }
+    .empty p { margin-bottom: 16px; }
+
+    /* Toast */
+    .toast { position: fixed; bottom: 24px; right: 24px; padding: 12px 20px; border-radius: 8px; color: #fff; font-size: 14px; z-index: 200; opacity: 0; transition: opacity .3s; }
+    .toast.show { opacity: 1; }
+    .toast-success { background: #137333; }
+    .toast-error { background: #d93025; }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+<!-- Login Screen -->
+<div id="login-screen" class="login-screen">
+  <h1>Email Automated</h1>
+  <p>Automatically sort and reply to your Gmail messages with custom rules.</p>
+  <button class="btn-google" onclick="login()">
+    <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+    Sign in with Google
+  </button>
+</div>
+
+<!-- Dashboard -->
+<div id="dashboard" class="hidden">
+  <div class="container">
+    <div class="header">
+      <h1>Email Automated</h1>
+      <div class="user-info">
+        <img id="user-avatar" src="" alt="avatar">
+        <span id="user-name"></span>
+        <button class="btn btn-logout" onclick="logout()">Sign out</button>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h2>Your Rules</h2>
+      <button class="btn btn-primary" onclick="openCreateForm()">+ New Rule</button>
+    </div>
+
+    <div id="rules-list"></div>
+  </div>
+</div>
+
+<!-- Rule Form Modal -->
+<div id="rule-modal" class="modal-overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <h2 id="modal-title">Create Rule</h2>
+    <form id="rule-form" onsubmit="saveRule(event)">
+      <input type="hidden" id="rule-id">
+
+      <div class="form-group">
+        <label>Rule Name</label>
+        <input type="text" id="rule-name" required maxlength="100" placeholder="e.g. Archive newsletters">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Priority (lower = higher)</label>
+          <input type="number" id="rule-priority" value="0" min="0">
+        </div>
+        <div class="form-group">
+          <label>Label (optional)</label>
+          <input type="text" id="rule-label" maxlength="100" placeholder="e.g. Newsletters">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Match Logic</label>
+        <select id="rule-combinator">
+          <option value="all">All conditions must match (AND)</option>
+          <option value="any">Any condition can match (OR)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Conditions</label>
+        <div id="conditions-container"></div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="addCondition()" style="margin-top:8px">+ Add Condition</button>
+      </div>
+
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="rule-auto-reply"> Enable Auto-Reply
+        </label>
+      </div>
+
+      <div class="form-group hidden" id="auto-reply-group">
+        <label>Auto-Reply Template</label>
+        <textarea id="rule-auto-reply-body" placeholder="Hi {{senderName}}, thanks for your email..."></textarea>
+        <div style="font-size:12px;color:#666;margin-top:4px">Variables: {{senderName}}, {{senderEmail}}, {{subject}}</div>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Rule</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast"></div>
+
+<script>
+const BASE = location.origin;
+let token = localStorage.getItem('ea_token');
+let user = null;
+
+// --- Init ---
+(async function init() {
+  // Check for token in URL hash (from OAuth callback redirect)
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (params.get('token')) {
+    token = params.get('token');
+    localStorage.setItem('ea_token', token);
+    history.replaceState(null, '', '/dashboard');
+  }
+
+  if (!token) { showLogin(); return; }
+
+  try {
+    const res = await api('GET', '/me');
+    user = res.user;
+    showDashboard();
+  } catch {
+    showLogin();
+  }
+})();
+
+function showLogin() {
+  document.getElementById('login-screen').classList.remove('hidden');
+  document.getElementById('dashboard').classList.add('hidden');
+}
+
+function showDashboard() {
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('dashboard').classList.remove('hidden');
+  document.getElementById('user-name').textContent = user.name || user.email;
+  document.getElementById('user-avatar').src = user.avatarUrl || '';
+  loadRules();
+}
+
+function login() {
+  location.href = BASE + '/auth/google?redirect=dashboard';
+}
+
+function logout() {
+  localStorage.removeItem('ea_token');
+  token = null;
+  user = null;
+  showLogin();
+}
+
+// --- API helper ---
+async function api(method, path, body) {
+  const opts = { method, headers: { 'Authorization': 'Bearer ' + token } };
+  if (body) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(BASE + path, opts);
+  if (res.status === 204) return null;
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+// --- Rules ---
+async function loadRules() {
+  try {
+    const data = await api('GET', '/rules');
+    renderRules(data.rules);
+  } catch (err) {
+    toast('Failed to load rules: ' + err.message, 'error');
+  }
+}
+
+function renderRules(rules) {
+  const list = document.getElementById('rules-list');
+  if (!rules.length) {
+    list.innerHTML = '<div class="card empty"><p>No rules yet. Create your first rule to get started.</p></div>';
+    return;
+  }
+  list.innerHTML = rules.map(r => {
+    const badges = [];
+    if (r.labelName) badges.push('<span class="badge badge-label">Label: ' + esc(r.labelName) + '</span>');
+    if (r.autoReplyEnabled) badges.push('<span class="badge badge-reply">Auto-Reply</span>');
+    const statusBadge = r.enabled
+      ? '<span class="badge badge-enabled">Enabled</span>'
+      : '<span class="badge badge-disabled">Disabled</span>';
+
+    const criteria = r.matchCriteria;
+    const condText = (criteria.conditions || []).map(c =>
+      esc(c.field) + ' ' + esc(c.operator) + ' "' + esc(c.value) + '"'
+    ).join(criteria.combinator === 'any' ? ' OR ' : ' AND ');
+
+    return '<div class="card">' +
+      '<div class="card-header">' +
+        '<h3>' + esc(r.name) + '</h3>' +
+        '<div class="rule-actions">' +
+          statusBadge + ' ' +
+          '<label class="toggle"><input type="checkbox" ' + (r.enabled ? 'checked' : '') +
+          ' onchange="toggleRule(\'' + r.id + '\', this.checked)"><span class="toggle-slider"></span></label>' +
+          '<button class="btn btn-secondary btn-sm" onclick="openEditForm(\'' + r.id + '\')">Edit</button>' +
+          '<button class="btn btn-danger btn-sm" onclick="deleteRule(\'' + r.id + '\', \'' + esc(r.name) + '\')">Delete</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="rule-meta">Priority: ' + r.priority + ' &middot; ' + condText + '</div>' +
+      '<div>' + badges.join(' ') + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+async function toggleRule(id, enabled) {
+  try {
+    await api('PATCH', '/rules/' + id, { enabled });
+    toast(enabled ? 'Rule enabled' : 'Rule disabled', 'success');
+    loadRules();
+  } catch (err) {
+    toast('Failed: ' + err.message, 'error');
+    loadRules();
+  }
+}
+
+async function deleteRule(id, name) {
+  if (!confirm('Delete rule "' + name + '"?')) return;
+  try {
+    await api('DELETE', '/rules/' + id);
+    toast('Rule deleted', 'success');
+    loadRules();
+  } catch (err) {
+    toast('Failed: ' + err.message, 'error');
+  }
+}
+
+// --- Form ---
+let editingRule = null;
+
+function openCreateForm() {
+  editingRule = null;
+  document.getElementById('modal-title').textContent = 'Create Rule';
+  document.getElementById('rule-id').value = '';
+  document.getElementById('rule-name').value = '';
+  document.getElementById('rule-priority').value = '0';
+  document.getElementById('rule-label').value = '';
+  document.getElementById('rule-combinator').value = 'all';
+  document.getElementById('rule-auto-reply').checked = false;
+  document.getElementById('rule-auto-reply-body').value = '';
+  document.getElementById('auto-reply-group').classList.add('hidden');
+  document.getElementById('conditions-container').innerHTML = '';
+  addCondition();
+  document.getElementById('rule-modal').classList.add('active');
+}
+
+async function openEditForm(id) {
+  try {
+    const data = await api('GET', '/rules');
+    editingRule = data.rules.find(r => r.id === id);
+    if (!editingRule) return;
+
+    document.getElementById('modal-title').textContent = 'Edit Rule';
+    document.getElementById('rule-id').value = editingRule.id;
+    document.getElementById('rule-name').value = editingRule.name;
+    document.getElementById('rule-priority').value = editingRule.priority;
+    document.getElementById('rule-label').value = editingRule.labelName || '';
+    document.getElementById('rule-combinator').value = editingRule.matchCriteria.combinator || 'all';
+    document.getElementById('rule-auto-reply').checked = editingRule.autoReplyEnabled;
+    document.getElementById('rule-auto-reply-body').value = editingRule.autoReplyBody || '';
+    document.getElementById('auto-reply-group').classList.toggle('hidden', !editingRule.autoReplyEnabled);
+
+    const container = document.getElementById('conditions-container');
+    container.innerHTML = '';
+    const conds = editingRule.matchCriteria.conditions || [];
+    if (conds.length === 0) { addCondition(); }
+    else { conds.forEach(c => addCondition(c.field, c.operator, c.value)); }
+
+    document.getElementById('rule-modal').classList.add('active');
+  } catch (err) {
+    toast('Failed to load rule: ' + err.message, 'error');
+  }
+}
+
+function closeModal() {
+  document.getElementById('rule-modal').classList.remove('active');
+}
+
+function addCondition(field, operator, value) {
+  const row = document.createElement('div');
+  row.className = 'condition-row';
+  row.innerHTML =
+    '<select class="cond-field">' +
+      '<option value="from"' + (field==='from'?' selected':'') + '>From</option>' +
+      '<option value="to"' + (field==='to'?' selected':'') + '>To</option>' +
+      '<option value="subject"' + (field==='subject'?' selected':'') + '>Subject</option>' +
+      '<option value="body"' + (field==='body'?' selected':'') + '>Body</option>' +
+      '<option value="domain"' + (field==='domain'?' selected':'') + '>Domain</option>' +
+      '<option value="hasAttachment"' + (field==='hasAttachment'?' selected':'') + '>Has Attachment</option>' +
+    '</select>' +
+    '<select class="cond-op">' +
+      '<option value="contains"' + (operator==='contains'?' selected':'') + '>contains</option>' +
+      '<option value="notContains"' + (operator==='notContains'?' selected':'') + '>not contains</option>' +
+      '<option value="equals"' + (operator==='equals'?' selected':'') + '>equals</option>' +
+      '<option value="startsWith"' + (operator==='startsWith'?' selected':'') + '>starts with</option>' +
+      '<option value="endsWith"' + (operator==='endsWith'?' selected':'') + '>ends with</option>' +
+      '<option value="matches"' + (operator==='matches'?' selected':'') + '>matches (regex)</option>' +
+    '</select>' +
+    '<input class="cond-val" placeholder="value" value="' + esc(value || '') + '">' +
+    '<button type="button" class="condition-remove" onclick="this.parentElement.remove()">&times;</button>';
+  document.getElementById('conditions-container').appendChild(row);
+}
+
+// Auto-reply toggle
+document.getElementById('rule-auto-reply').addEventListener('change', function() {
+  document.getElementById('auto-reply-group').classList.toggle('hidden', !this.checked);
+});
+
+async function saveRule(e) {
+  e.preventDefault();
+  const id = document.getElementById('rule-id').value;
+  const name = document.getElementById('rule-name').value.trim();
+  const priority = parseInt(document.getElementById('rule-priority').value) || 0;
+  const labelName = document.getElementById('rule-label').value.trim() || undefined;
+  const combinator = document.getElementById('rule-combinator').value;
+  const autoReplyEnabled = document.getElementById('rule-auto-reply').checked;
+  const autoReplyBody = document.getElementById('rule-auto-reply-body').value.trim() || undefined;
+
+  const condRows = document.querySelectorAll('.condition-row');
+  const conditions = [];
+  for (const row of condRows) {
+    const field = row.querySelector('.cond-field').value;
+    const operator = row.querySelector('.cond-op').value;
+    const value = row.querySelector('.cond-val').value.trim();
+    if (field === 'hasAttachment') {
+      conditions.push({ field, operator: 'equals', value: 'true' });
+    } else if (value) {
+      conditions.push({ field, operator, value });
+    }
+  }
+
+  if (!conditions.length) { toast('Add at least one condition', 'error'); return; }
+  if (!labelName && !autoReplyEnabled) { toast('Set a label or enable auto-reply', 'error'); return; }
+
+  const body = {
+    name, priority, labelName,
+    matchCriteria: { combinator, conditions },
+    autoReplyEnabled,
+    autoReplyBody: autoReplyEnabled ? autoReplyBody : undefined,
+  };
+
+  try {
+    if (id) {
+      await api('PATCH', '/rules/' + id, body);
+      toast('Rule updated', 'success');
+    } else {
+      await api('POST', '/rules', body);
+      toast('Rule created', 'success');
+    }
+    closeModal();
+    loadRules();
+  } catch (err) {
+    toast('Failed: ' + err.message, 'error');
+  }
+}
+
+// --- Helpers ---
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+
+function toast(msg, type) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast toast-' + type + ' show';
+  setTimeout(() => el.classList.remove('show'), 3000);
+}
+</script>
+
+</body>
+</html>
